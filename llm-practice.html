@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 实践操作痕迹展示 · 汤智科</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Microsoft YaHei",sans-serif; background:#f4f6fb; color:#333; line-height:1.7; }
+  header { background:#fff; text-align:center; padding:36px 20px 28px; border-bottom:1px solid #e8ecf5; }
+  header h1 { font-size:22px; color:#2c3e50; margin-bottom:6px; }
+  header p { color:#9aa3b5; font-size:13px; }
+  .container { max-width:1100px; margin:0 auto; padding:24px; }
+  h2 { font-size:17px; color:#333; border-left:5px solid #4263eb; padding-left:12px; margin:18px 0 16px; }
+  .bar { display:flex; gap:10px; align-items:center; background:#fff; padding:12px 16px; border-radius:10px; box-shadow:0 2px 8px rgba(60,80,180,.06); margin-bottom:18px; flex-wrap:wrap; }
+  .bar label { font-size:13px; color:#555; }
+  .bar input { padding:6px 10px; border:1px solid #d5dbe8; border-radius:6px; font-size:13px; width:260px; }
+  .bar .hint { font-size:12px; color:#9aa3b5; }
+  .tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .tab { padding:9px 18px; border:1px solid #d5dbe8; background:#fff; border-radius:8px; cursor:pointer; font-size:14px; color:#555; }
+  .tab.active { background:#4263eb; color:#fff; border-color:#4263eb; }
+  .pane { display:none; }
+  .pane.active { display:block; }
+  .card { background:#fff; border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(60,80,180,.06); margin-bottom:16px; }
+  .row { display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  select, button, textarea, input[type=text] { padding:8px 12px; border:1px solid #d5dbe8; border-radius:8px; font-size:13px; font-family:inherit; }
+  button { background:#4263eb; color:#fff; border:none; cursor:pointer; padding:8px 16px; }
+  button:hover { background:#364fc7; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.ghost { background:#fff; color:#4263eb; border:1px solid #4263eb; }
+  textarea { width:100%; min-height:70px; resize:vertical; }
+  .chat-box { border:1px solid #e8ecf5; border-radius:10px; padding:14px; height:300px; overflow-y:auto; background:#fafbff; margin-bottom:12px; }
+  .msg { margin-bottom:10px; }
+  .msg .role { font-size:12px; font-weight:bold; color:#4263eb; }
+  .msg.user .role { color:#e8590c; }
+  .msg .content { font-size:13px; background:#fff; padding:8px 12px; border-radius:8px; margin-top:4px; border:1px solid #eef0f7; }
+  .msg.error .content { background:#fff5f5; border-color:#ffc9c9; color:#c92a2a; }
+  .result { background:#f6f8fc; border:1px solid #e8ecf5; border-radius:8px; padding:12px; font-size:13px; min-height:40px; white-space:pre-wrap; word-break:break-word; }
+  .trace { margin-top:14px; border:1px solid #e8ecf5; border-radius:8px; overflow:hidden; }
+  .trace summary { background:#eef2fb; padding:8px 12px; cursor:pointer; font-size:13px; color:#364fc7; font-weight:bold; }
+  .trace pre { background:#1e293b; color:#cbd5e1; padding:12px; font-size:12px; overflow-x:auto; max-height:320px; margin:0; }
+  .kb-list { font-size:13px; color:#666; margin-top:8px; }
+  .kb-list li { margin:4px 0; }
+  .mic { font-size:20px; }
+  .mic.recording { background:#e03131; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.6} }
+  .img-preview { max-width:220px; max-height:220px; border-radius:8px; border:1px solid #e8ecf5; margin-right:14px; }
+  .vision-wrap { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+  .vision-wrap .result { flex:1; min-width:260px; }
+  .test-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; margin-top:8px; }
+  .test-item { margin:0; background:#fafbff; border:1px solid #e8ecf5; border-radius:10px; padding:10px; }
+  .test-item img { width:100%; border-radius:6px; display:block; }
+  .test-item figcaption { font-size:12px; color:#555; margin-top:8px; line-height:1.6; }
+  footer { text-align:center; padding:24px; color:#b0b6c3; font-size:12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LLM 实践操作痕迹展示</h1>
+  <p>AI 客服 · 知识库 RAG · 图像识别 · 语音识别 ｜ 学生：汤智科 学号：24001010902</p>
+</header>
+
+<div class="container">
+
+  <div class="bar">
+    <label>后端地址：</label>
+    <input type="text" id="baseUrl" value="http://localhost:8902" />
+    <span class="hint">（需先启动 backend/server.js；不启动则功能返回错误提示，操作痕迹仍会展示）</span>
+    <button class="ghost" id="btnTest">测连通</button>
+    <span id="connStat" class="hint"></span>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="chat">① AI 客服（平台切换）</div>
+    <div class="tab" data-tab="kb">② 知识库 RAG</div>
+    <div class="tab" data-tab="vision">③ 图像识别</div>
+    <div class="tab" data-tab="asr">④ 语音识别</div>
+    <div class="tab" data-tab="test">⑤ 测试区</div>
+  </div>
+
+  <!-- ① AI 客服 -->
+  <div class="pane active" id="pane-chat">
+    <div class="card">
+      <div class="row">
+        <label>平台：</label>
+        <select id="platform">
+          <option value="qiniu">七牛（可用）</option>
+          <option value="siliconflow">硅基流动（Key 无效，演示 401 友好提示）</option>
+        </select>
+        <button class="ghost" id="chatClear">清空对话</button>
+      </div>
+      <div class="chat-box" id="chatBox">
+        <div class="msg"><div class="role">系统</div><div class="content">已接入「中华美食街」在线客服人设，只回答营业时间、招牌菜、配送范围。切换平台后可照常对话。</div></div>
+      </div>
+      <div class="row">
+        <textarea id="chatInput" placeholder="例如：营业时间是几点？"></textarea>
+        <button id="chatSend">发送</button>
+      </div>
+      <details class="trace" open>
+        <summary>操作痕迹（请求 / 响应 JSON）</summary>
+        <pre id="chatTrace">暂无</pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- ② 知识库 -->
+  <div class="pane" id="pane-kb">
+    <div class="card">
+      <div class="row">
+        <input type="file" id="kbFile" multiple accept=".txt,.md,.pdf,.doc,.docx,.ppt,.pptx" />
+        <button id="kbUpload">上传到知识库</button>
+        <button class="ghost" id="kbRefresh">刷新列表</button>
+      </div>
+      <div>已上传文件：</div>
+      <ul class="kb-list" id="kbList"><li>（空）</li></ul>
+      <div class="row" style="margin-top:14px">
+        <textarea id="kbInput" placeholder="向知识库提问，例如：招牌菜有哪些？"></textarea>
+        <button id="kbAsk">提问</button>
+      </div>
+      <div class="result" id="kbResult">等待提问…</div>
+      <details class="trace" open>
+        <summary>操作痕迹</summary>
+        <pre id="kbTrace">暂无</pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- ③ 图像识别 -->
+  <div class="pane" id="pane-vision">
+    <div class="card">
+      <div class="row">
+        <input type="file" id="visionFile" accept="image/*" />
+        <button id="visionGo">识别图片</button>
+      </div>
+      <div class="vision-wrap">
+        <img id="visionPreview" class="img-preview" style="display:none" />
+        <div class="result" id="visionResult">等待上传图片…</div>
+      </div>
+      <details class="trace" open>
+        <summary>操作痕迹</summary>
+        <pre id="visionTrace">暂无</pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- ④ 语音识别 -->
+  <div class="pane" id="pane-asr">
+    <div class="card">
+      <div class="row">
+        <button id="asrBtn" class="mic">🎙 点击开始说话</button>
+        <span class="hint" id="asrHint">使用浏览器 Web Speech API，需联网并授权麦克风</span>
+      </div>
+      <div class="result" id="asrResult">识别结果将显示在这里…</div>
+      <details class="trace" open>
+        <summary>操作痕迹（Web Speech API 事件与结果）</summary>
+        <pre id="asrTrace">暂无</pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- ⑤ 测试区 -->
+  <div class="pane" id="pane-test">
+    <div class="card">
+      <p style="color:#666;font-size:13px;margin-bottom:14px">以下为各 LLM 实践模块的实测截图，记录功能实际运行效果与操作痕迹。</p>
+      <div class="test-grid">
+        <figure class="test-item">
+          <img src="test-1-chat.png" alt="AI客服测试" />
+          <figcaption>① AI 客服（七牛平台）：发送「与哪些菜」，AI 正确回复，操作痕迹面板显示请求/响应 JSON</figcaption>
+        </figure>
+        <figure class="test-item">
+          <img src="test-2-chat8902.png" alt="AI客服8902端口测试" />
+          <figcaption>② AI 客服（端口 8902）：后端切换至 8902 后对话照常运行，问「有什么菜」得到正常回答</figcaption>
+        </figure>
+        <figure class="test-item">
+          <img src="test-3-kb.png" alt="知识库RAG测试" />
+          <figcaption>③ 知识库 RAG：上传文件后提问「有什么招牌菜」，返回菜品列表及参考文件，操作痕迹含完整请求响应</figcaption>
+        </figure>
+        <figure class="test-item">
+          <img src="test-4-asr.png" alt="语音识别测试" />
+          <figcaption>④ 语音识别：识别「就是入口」，操作痕迹记录 onstart / onresult / final / onend 完整事件链</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>© 2026 汤智科 · 《高级网页设计》课堂实践 · LLM 模块操作痕迹展示</footer>
+
+<script>
+/* ============ 工具 ============ */
+var $ = function(id){ return document.getElementById(id); };
+function base(){ return $("baseUrl").value.replace(/\/+$/,""); }
+function setTrace(id, text){ $(id).textContent = text; }
+function appendChat(role, text, isErr){
+  var box = $("chatBox");
+  var d = document.createElement("div");
+  d.className = "msg " + role + (isErr?" error":"");
+  d.innerHTML = '<div class="role">'+(role==="user"?"我":"AI")+'</div><div class="content"></div>';
+  d.querySelector(".content").textContent = text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  return d.querySelector(".content");
+}
+
+/* ============ 标签切换 ============ */
+document.querySelectorAll(".tab").forEach(function(t){
+  t.addEventListener("click", function(){
+    document.querySelectorAll(".tab").forEach(function(x){x.classList.remove("active");});
+    document.querySelectorAll(".pane").forEach(function(x){x.classList.remove("active");});
+    t.classList.add("active");
+    $("pane-"+t.dataset.tab).classList.add("active");
+  });
+});
+
+/* ============ 连通性测试 ============ */
+$("btnTest").addEventListener("click", function(){
+  fetch(base()+"/api/platforms").then(function(r){return r.json();}).then(function(d){
+    $("connStat").textContent = " ✅ 已连接，平台：" + d.platforms.map(function(p){return p.id;}).join("、");
+    $("connStat").style.color = "#2f9e44";
+  }).catch(function(){
+    $("connStat").textContent = " ❌ 未连接，请启动 node server.js";
+    $("connStat").style.color = "#e03131";
+  });
+});
+
+/* ============ ① AI 客服 ============ */
+var chatMsgs = [];
+$("chatSend").addEventListener("click", sendChat);
+$("chatInput").addEventListener("keydown", function(e){ if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();} });
+$("chatClear").addEventListener("click", function(){ chatMsgs=[]; $("chatBox").innerHTML='<div class="msg"><div class="role">系统</div><div class="content">对话已清空。</div></div>'; setTrace("chatTrace","暂无"); });
+
+function sendChat(){
+  var q = $("chatInput").value.trim();
+  if(!q) return;
+  $("chatInput").value = "";
+  chatMsgs.push({role:"user", content:q});
+  appendChat("user", q);
+  var platform = $("platform").value;
+  var reqBody = { messages: chatMsgs, platform: platform };
+  setTrace("chatTrace", "→ 请求 POST /api/chat\n" + JSON.stringify(reqBody, null, 2));
+
+  fetch(base()+"/api/chat", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(reqBody)
+  }).then(function(r){return r.json();}).then(function(d){
+    setTrace("chatTrace", $("chatTrace").textContent + "\n\n← 响应\n" + JSON.stringify(d, null, 2));
+    if(d.ok){
+      chatMsgs.push({role:"assistant", content:d.reply});
+      appendChat("ai", d.reply);
+    } else {
+      appendChat("ai", "请求失败：" + (d.error||"未知错误"), true);
+    }
+  }).catch(function(e){
+    setTrace("chatTrace", $("chatTrace").textContent + "\n\n← 网络错误：" + e.message);
+    appendChat("ai", "网络错误（后端未启动？）：" + e.message, true);
+  });
+}
+
+/* ============ ② 知识库 ============ */
+$("kbUpload").addEventListener("click", function(){
+  var files = $("kbFile").files;
+  if(!files.length){ alert("请先选择文件"); return; }
+  var done = 0;
+  for(var i=0;i<files.length;i++){
+    (function(file){
+      var fd = new FormData(); fd.append("file", file);
+      setTrace("kbTrace", "→ 请求 POST /api/kb/upload  文件：" + file.name + " (" + file.size + " bytes)");
+      fetch(base()+"/api/kb/upload", {method:"POST", body:fd})
+        .then(function(r){return r.json();})
+        .then(function(d){
+          setTrace("kbTrace", $("kbTrace").textContent + "\n\n← 响应\n" + JSON.stringify(d, null, 2));
+          if(d.ok) refreshKb();
+          done++;
+        }).catch(function(e){
+          setTrace("kbTrace", $("kbTrace").textContent + "\n\n← 错误：" + e.message);
+        });
+    })(files[i]);
+  }
+});
+$("kbRefresh").addEventListener("click", refreshKb);
+function refreshKb(){
+  fetch(base()+"/api/kb/files").then(function(r){return r.json();}).then(function(d){
+    var ul = $("kbList");
+    if(!d.files || !d.files.length){ ul.innerHTML = "<li>（空）</li>"; return; }
+    ul.innerHTML = d.files.map(function(f){
+      return "<li>"+f.name+" · "+f.chunkCount+" 块 · <button class='ghost' data-id='"+f.id+"' style='padding:2px 8px;font-size:12px'>删</button></li>";
+    }).join("");
+    ul.querySelectorAll("button").forEach(function(b){
+      b.addEventListener("click", function(){
+        fetch(base()+"/api/kb/files/"+b.dataset.id,{method:"DELETE"}).then(refreshKb);
+      });
+    });
+  }).catch(function(){ $("kbList").innerHTML="<li>（无法连接后端）</li>"; });
+}
+$("kbAsk").addEventListener("click", function(){
+  var q = $("kbInput").value.trim();
+  if(!q) return;
+  var reqBody = { question: q, platform: $("platform").value };
+  setTrace("kbTrace", "→ 请求 POST /api/kb/ask\n" + JSON.stringify(reqBody, null, 2));
+  fetch(base()+"/api/kb/ask", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(reqBody)})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      setTrace("kbTrace", $("kbTrace").textContent + "\n\n← 响应\n" + JSON.stringify(d, null, 2));
+      if(d.ok){
+        var src = (d.sources||[]).map(function(s){return s.filename;});
+        $("kbResult").textContent = d.reply + "\n\n[参考文件] " + Array.from(new Set(src)).join("、");
+      } else {
+        $("kbResult").textContent = "失败：" + (d.error||"未知错误");
+      }
+    }).catch(function(e){
+      setTrace("kbTrace", $("kbTrace").textContent + "\n\n← 错误：" + e.message);
+      $("kbResult").textContent = "网络错误：" + e.message;
+    });
+});
+
+/* ============ ③ 图像识别 ============ */
+$("visionFile").addEventListener("change", function(){
+  var f = this.files[0]; if(!f) return;
+  var r = new FileReader();
+  r.onload = function(){ $("visionPreview").src = r.result; $("visionPreview").style.display="block"; };
+  r.readAsDataURL(f);
+});
+$("visionGo").addEventListener("click", function(){
+  var f = $("visionFile").files[0];
+  if(!f){ alert("请先选择图片"); return; }
+  $("visionResult").textContent = "正在识别…";
+  var fd = new FormData(); fd.append("file", f);
+  setTrace("visionTrace", "→ 请求 POST /api/vision/describe  文件："+f.name+" ("+f.size+" bytes)");
+  fetch(base()+"/api/vision/describe", {method:"POST", body:fd})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      setTrace("visionTrace", $("visionTrace").textContent + "\n\n← 响应\n" + JSON.stringify(d, null, 2));
+      $("visionResult").textContent = d.ok ? d.description : ("失败：" + (d.error||"未知错误"));
+    }).catch(function(e){
+      setTrace("visionTrace", $("visionTrace").textContent + "\n\n← 错误：" + e.message);
+      $("visionResult").textContent = "网络错误：" + e.message;
+    });
+});
+
+/* ============ ④ 语音识别（Web Speech API，浏览器原生） ============ */
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+var recog = null, recording = false;
+if(SR){
+  recog = new SR();
+  recog.lang = "zh-CN";
+  recog.continuous = false;
+  recog.interimResults = true;
+  var asrLog = "";
+  recog.onstart = function(){ asrLog += "[onstart] 开始录音\n"; setTrace("asrTrace", asrLog); };
+  recog.onresult = function(e){
+    var txt = "";
+    for(var i=e.resultIndex;i<e.results.length;i++) txt += e.results[i][0].transcript;
+    $("asrResult").textContent = txt;
+    asrLog += "[onresult] interim/final: " + txt + "\n";
+    setTrace("asrTrace", asrLog);
+    if(e.results[e.results.length-1].isFinal){ asrLog += "[final] 最终结果: " + txt + "\n"; setTrace("asrTrace", asrLog); }
+  };
+  recog.onerror = function(e){ asrLog += "[onerror] " + e.error + "\n"; setTrace("asrTrace", asrLog); };
+  recog.onend = function(){
+    recording = false;
+    $("asrBtn").textContent = "🎙 点击开始说话";
+    $("asrBtn").classList.remove("recording");
+    asrLog += "[onend] 录音结束\n"; setTrace("asrTrace", asrLog);
+  };
+  $("asrBtn").addEventListener("click", function(){
+    if(recording){ recog.stop(); return; }
+    asrLog = ""; $("asrResult").textContent = "识别中…";
+    try { recog.start(); recording = true; $("asrBtn").textContent = "⏹ 正在录音，点击停止"; $("asrBtn").classList.add("recording"); }
+    catch(e){ asrLog = "[error] " + e.message + "\n"; setTrace("asrTrace", asrLog); }
+  });
+} else {
+  $("asrBtn").disabled = true;
+  $("asrResult").textContent = "当前浏览器不支持 Web Speech API，请使用 Chrome / Edge。";
+}
+
+/* 初始化 */
+refreshKb();
+</script>
+</body>
+</html>
